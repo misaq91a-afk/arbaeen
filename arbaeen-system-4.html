@@ -1,0 +1,1144 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>سامانه جامع نذر خدمت | ستاد مردمی اربعین گیلانغرب</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800;900&family=Noto+Naskh+Arabic:wght@500;700&display=swap');
+  :root{
+    --ink:#12140f; --ink-2:#1b1f17; --parchment:#f4efe2;
+    --lantern:#c9962c; --lantern-2:#e8b84b;
+    --alam:#0f5c46; --alam-2:#0a4234; --dust:#8a8577; --line:#33362c;
+  }
+  *{ font-family:'Vazirmatn','Noto Naskh Arabic',sans-serif; }
+  .display{ font-family:'Noto Naskh Arabic','Vazirmatn',serif; }
+  body{
+    background-color:var(--ink);
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(201,150,44,0.10), transparent 45%),
+      radial-gradient(circle at 85% 15%, rgba(15,92,70,0.18), transparent 50%);
+    color:var(--parchment);
+  }
+  .path-rule{ background-image: repeating-linear-gradient(90deg, var(--lantern) 0 10px, transparent 10px 20px); height:2px; opacity:.55; }
+  .card-panel{ background:linear-gradient(180deg, rgba(244,239,226,.05), rgba(244,239,226,.02)); border:1px solid var(--line); }
+  .lantern-btn{ background:linear-gradient(180deg, var(--lantern-2), var(--lantern)); color:#1b1400; }
+  .lantern-btn:hover{ filter:brightness(1.08); }
+  .alam-btn{ background:linear-gradient(180deg,#147059,var(--alam-2)); color:#eafff6; }
+  .alam-btn:hover{ filter:brightness(1.1); }
+  .field-input{ background:rgba(244,239,226,.04); border:1px solid var(--line); color:var(--parchment); }
+  .field-input:focus{ outline:none; border-color:var(--lantern); background:rgba(244,239,226,.07); }
+  .field-input::placeholder{ color:#7d7a6d; }
+  select.field-input option{ background:#1b1f17; color:var(--parchment); }
+  .chip{ border:1px solid var(--line); background:rgba(244,239,226,.03); }
+  .chip:has(input:checked){ border-color:var(--lantern); background:rgba(201,150,44,.10); }
+  .step-num{ font-weight:800; color:var(--lantern-2); border:1px solid var(--lantern); opacity:.9; }
+  .fade-in{ animation:fadeIn .35s ease-in; }
+  @keyframes fadeIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+  .print-card{ background:linear-gradient(160deg,#123f31 0%, #0b241c 100%); }
+  .dp-pop{ background:#1b1f17; border:1px solid var(--lantern); box-shadow:0 10px 40px rgba(0,0,0,.5); }
+  .dp-day{ aspect-ratio:1; display:flex; align-items:center; justify-content:center; border-radius:.6rem; font-size:.75rem; }
+  .dp-day:hover{ background:rgba(201,150,44,.2); cursor:pointer; }
+  .dp-day.sel{ background:var(--lantern); color:#1b1400; font-weight:800; }
+  .leaflet-container{ background:#1b1f17 !important; border-radius:1rem; }
+  ::-webkit-scrollbar{ width:8px; } ::-webkit-scrollbar-thumb{ background:var(--line); border-radius:8px; }
+  @media print{ body{ background:#fff; } .no-print{ display:none !important; } }
+  [x-cloak]{ display:none !important; }
+</style>
+</head>
+<body class="antialiased min-h-screen">
+<div x-data="systemCore()" x-init="initSystem()" class="min-h-screen">
+
+  <!-- ============ NAV ============ -->
+  <nav class="sticky top-0 z-50 backdrop-blur-md bg-[#12140f]/90 border-b" style="border-color:var(--line)">
+    <div class="max-w-7xl mx-auto px-4 md:px-6 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full flex items-center justify-center border" style="border-color:var(--lantern)"><span class="text-lg">🕌</span></div>
+        <div>
+          <h1 class="font-black text-sm md:text-base" style="color:var(--parchment)">سامانه جامع نذر خدمت</h1>
+          <p class="text-[11px]" style="color:var(--dust)">ستاد مردمی اربعین شهرستان گیلانغرب</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <template x-if="isLoggedIn">
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] hidden md:inline" style="color:var(--dust)" x-text="currentUser.displayName + ' · ' + currentUser.role"></span>
+            <button @click="currentTab='admin_dashboard'" class="alam-btn px-3 py-2 rounded-lg text-xs font-bold">پنل مدیریت</button>
+            <button @click="logout()" class="px-3 py-2 rounded-lg text-xs font-bold border" style="border-color:#7a2b2b; color:#e59a9a;">خروج</button>
+          </div>
+        </template>
+        <template x-if="!isLoggedIn">
+          <button @click="currentTab='login'" class="lantern-btn px-3 md:px-4 py-2 rounded-lg text-xs md:text-sm font-bold">ورود مدیریت</button>
+        </template>
+      </div>
+    </div>
+    <div class="path-rule"></div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto px-4 md:px-6 py-8 md:py-10">
+
+    <!-- ============ LANDING ============ -->
+    <div x-show="currentTab==='landing'" class="fade-in space-y-8">
+
+      <!-- COUNTDOWN -->
+      <div class="rounded-3xl p-6 md:p-8 border text-center relative overflow-hidden" style="border-color:var(--lantern); background:linear-gradient(160deg,#1c1408,#12140f);">
+        <p class="text-sm md:text-base font-bold mb-1" style="color:var(--lantern-2)">🕋 شمارش معکوس تا اربعین حسینی</p>
+        <div class="flex justify-center gap-3 md:gap-6 my-4 flex-wrap">
+          <div class="text-center">
+            <p class="text-3xl md:text-5xl font-black" style="color:var(--parchment)" x-text="toFa(countdown.days)"></p>
+            <p class="text-[10px] md:text-xs mt-1" style="color:var(--dust)">روز</p>
+          </div>
+          <div class="text-center">
+            <p class="text-3xl md:text-5xl font-black" style="color:var(--parchment)" x-text="toFa(pad2(countdown.hours))"></p>
+            <p class="text-[10px] md:text-xs mt-1" style="color:var(--dust)">ساعت</p>
+          </div>
+          <div class="text-center">
+            <p class="text-3xl md:text-5xl font-black" style="color:var(--parchment)" x-text="toFa(pad2(countdown.minutes))"></p>
+            <p class="text-[10px] md:text-xs mt-1" style="color:var(--dust)">دقیقه</p>
+          </div>
+          <div class="text-center">
+            <p class="text-3xl md:text-5xl font-black" style="color:var(--lantern-2)" x-text="toFa(pad2(countdown.seconds))"></p>
+            <p class="text-[10px] md:text-xs mt-1" style="color:var(--dust)">ثانیه</p>
+          </div>
+        </div>
+        <p class="display text-sm md:text-base" style="color:#cdd6cf">«اللهم ارزقنا زیارة الحسین علیه‌السلام»</p>
+        <p class="text-[10px] mt-3" style="color:var(--dust)">تاریخ مبنا: <span x-text="formatJalaliDisplay(settings.arbaeenJalali)"></span> — تاریخ تقریبی بر اساس تقویم قمری جدولی؛ توسط مدیر کل قابل ویرایش است.</p>
+      </div>
+
+      <!-- HERO -->
+      <div class="rounded-3xl overflow-hidden border relative" style="border-color:var(--line)">
+        <div class="p-8 md:p-14 relative" style="background:linear-gradient(160deg,#163b2f 0%, #0e2a21 55%, #12140f 100%);">
+          <div class="absolute inset-0 opacity-20" style="background-image:radial-gradient(circle at 20% 30%,#e8b84b 0,transparent 2px),radial-gradient(circle at 80% 20%,#e8b84b 0,transparent 2px),radial-gradient(circle at 60% 70%,#e8b84b 0,transparent 2px),radial-gradient(circle at 35% 80%,#e8b84b 0,transparent 2px);background-size:180px 180px;"></div>
+          <div class="relative text-center max-w-2xl mx-auto">
+            <p class="text-xs tracking-widest mb-3" style="color:var(--lantern-2)">اربعین حسینی</p>
+            <h2 class="display text-3xl md:text-5xl font-black mb-4" style="color:var(--parchment)">سامانه جامع نذر خدمت</h2>
+            <p class="text-sm md:text-base" style="color:#cdd6cf">ستاد مردمی اربعین شهرستان گیلانغرب — ثبت موکب، ناوگان و خادمین در مسیر خدمت به زائرین</p>
+          </div>
+        </div>
+        <div class="path-rule"></div>
+      </div>
+
+      <!-- STATS -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="card-panel rounded-2xl p-5 text-center"><p class="text-3xl font-black" style="color:var(--lantern-2)" x-text="toFa(stats.mokeb)"></p><p class="text-xs mt-2 font-bold" style="color:var(--dust)">موکب ثبت‌شده</p></div>
+        <div class="card-panel rounded-2xl p-5 text-center"><p class="text-3xl font-black" style="color:var(--lantern-2)" x-text="toFa(stats.vehicle)"></p><p class="text-xs mt-2 font-bold" style="color:var(--dust)">خودرو ثبت‌شده</p></div>
+        <div class="card-panel rounded-2xl p-5 text-center"><p class="text-3xl font-black" style="color:var(--lantern-2)" x-text="toFa(stats.khadem)"></p><p class="text-xs mt-2 font-bold" style="color:var(--dust)">خادم ثبت‌شده</p></div>
+        <div class="card-panel rounded-2xl p-5 text-center"><p class="text-3xl font-black" style="color:var(--lantern-2)" x-text="toFa(submissions.length)"></p><p class="text-xs mt-2 font-bold" style="color:var(--dust)">خدمت فعال</p></div>
+      </div>
+
+      <!-- MAIN CARDS -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <button @click="openForm('mokeb')" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-6 text-right transition"><div class="flex items-center justify-between"><span class="text-3xl">🕌</span><span class="step-num text-xs px-2 py-1 rounded-full">۰۱</span></div><p class="font-black mt-4">ثبت موکب</p><p class="text-xs mt-1" style="color:var(--dust)">مشخصات موکب، محل استقرار و خدمات قابل ارائه</p></button>
+        <button @click="openForm('vehicle')" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-6 text-right transition"><div class="flex items-center justify-between"><span class="text-3xl">🚐</span><span class="step-num text-xs px-2 py-1 rounded-full">۰۲</span></div><p class="font-black mt-4">ثبت ناوگان حمل‌ونقل</p><p class="text-xs mt-1" style="color:var(--dust)">خودرو، مدارک و ظرفیت بر اساس نوع وسیله</p></button>
+        <button @click="openForm('khadem')" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-6 text-right transition"><div class="flex items-center justify-between"><span class="text-3xl">🤝</span><span class="step-num text-xs px-2 py-1 rounded-full">۰۳</span></div><p class="font-black mt-4">ثبت خادم</p><p class="text-xs mt-1" style="color:var(--dust)">مهارت، زمان حضور و محل خدمت خادمین افتخاری</p></button>
+        <button @click="isLoggedIn ? currentTab='admin_dashboard' : currentTab='login'" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-6 text-right transition"><div class="flex items-center justify-between"><span class="text-3xl">📊</span><span class="step-num text-xs px-2 py-1 rounded-full">۰۴</span></div><p class="font-black mt-4">پنل مدیریت</p><p class="text-xs mt-1" style="color:var(--dust)">بررسی پرونده‌ها، نقشه، گزارش و صدور کارت</p></button>
+      </div>
+
+      <!-- CONTACT US -->
+      <div class="card-panel rounded-3xl p-6 md:p-8">
+        <h3 class="display text-xl md:text-2xl font-black mb-5" style="color:var(--lantern-2)">📞 تماس با ما</h3>
+        <div class="grid md:grid-cols-3 gap-4">
+          <a :href="'tel:'+contactPhoneIntl" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-5 text-center transition block">
+            <p class="text-2xl mb-2">📱</p>
+            <p class="font-bold text-sm mb-1">تماس تلفنی</p>
+            <p class="text-xs font-mono" style="color:var(--lantern-2)" dir="ltr" x-text="toFa(contactPhoneRaw)"></p>
+          </a>
+          <a :href="eitaaLink" target="_blank" rel="noopener" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-5 text-center transition block">
+            <p class="text-2xl mb-2">💬</p>
+            <p class="font-bold text-sm mb-1">کانال ایتا</p>
+            <p class="text-xs" style="color:var(--lantern-2)" dir="ltr">eitaa.com/movakeb</p>
+          </a>
+          <a :href="'mailto:'+settings.contactEmail" x-show="settings.contactEmail" class="card-panel hover:border-[color:var(--lantern)] rounded-2xl p-5 text-center transition block">
+            <p class="text-2xl mb-2">✉️</p>
+            <p class="font-bold text-sm mb-1">ایمیل</p>
+            <p class="text-xs" style="color:var(--lantern-2)" dir="ltr" x-text="settings.contactEmail"></p>
+          </a>
+          <div x-show="!settings.contactEmail" class="card-panel rounded-2xl p-5 text-center opacity-60">
+            <p class="text-2xl mb-2">✉️</p>
+            <p class="font-bold text-sm mb-1">ایمیل</p>
+            <p class="text-[11px]" style="color:var(--dust)">به‌زودی اعلام می‌شود</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- FINANCIAL SUPPORT -->
+      <div class="card-panel rounded-3xl p-6 md:p-8">
+        <h3 class="display text-xl md:text-2xl font-black mb-2" style="color:var(--lantern-2)">🤲 کمک‌های مالی</h3>
+        <p class="text-xs mb-5" style="color:var(--dust)">حمایت نقدی شما یاری‌رسان خدمت‌رسانی به زائران اربعین حسینی خواهد بود.</p>
+        <div class="grid md:grid-cols-2 gap-4 mb-5">
+          <a :href="'sms:'+contactPhoneIntl" class="lantern-btn rounded-2xl p-5 text-center font-black block">📨 ارسال پیام برای هماهنگی کمک نقدی</a>
+          <a :href="'tel:'+contactPhoneIntl" class="alam-btn rounded-2xl p-5 text-center font-black block">📞 تماس مستقیم</a>
+        </div>
+        <div x-show="settings.bank && (settings.bank.holderName || settings.bank.bankName || settings.bank.cardNumber || settings.bank.shabaNumber || settings.bank.description)" class="rounded-2xl p-5 border" style="border-color:var(--line); background:rgba(244,239,226,.03)">
+          <p class="font-bold text-sm mb-3" style="color:var(--lantern-2)">🏦 اطلاعات واریز به حساب</p>
+          <div class="space-y-2 text-xs">
+            <p x-show="settings.bank.holderName"><span style="color:var(--dust)">صاحب حساب: </span><span x-text="settings.bank.holderName"></span></p>
+            <p x-show="settings.bank.bankName"><span style="color:var(--dust)">بانک: </span><span x-text="settings.bank.bankName"></span></p>
+            <p x-show="settings.bank.cardNumber"><span style="color:var(--dust)">شماره کارت: </span><span class="font-mono" dir="ltr" x-text="settings.bank.cardNumber"></span></p>
+            <p x-show="settings.bank.shabaNumber"><span style="color:var(--dust)">شماره شبا: </span><span class="font-mono" dir="ltr" x-text="settings.bank.shabaNumber"></span></p>
+            <p x-show="settings.bank.description"><span style="color:var(--dust)">توضیحات: </span><span x-text="settings.bank.description"></span></p>
+          </div>
+        </div>
+        <p x-show="!(settings.bank && (settings.bank.holderName || settings.bank.bankName || settings.bank.cardNumber || settings.bank.shabaNumber || settings.bank.description))" class="text-[11px] text-center py-2" style="color:var(--dust)">اطلاعات حساب بانکی به‌زودی از سوی ستاد اعلام خواهد شد.</p>
+      </div>
+    </div>
+
+    <!-- ============ MOKEB FORM ============ -->
+    <div x-show="currentTab==='form_mokeb'" class="fade-in max-w-3xl mx-auto">
+      <div class="card-panel rounded-3xl p-6 md:p-9">
+        <h3 class="display text-xl md:text-2xl font-black mb-1">🕌 ثبت موکب</h3>
+        <p class="text-xs mb-6" style="color:var(--dust)">اطلاعات موکب برای درج در نقشه خدمات ستاد ثبت می‌شود.</p>
+        <form @submit.prevent="submitMokeb()" class="space-y-6">
+          <fieldset class="space-y-4">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">👤 اطلاعات مسئول موکب</legend>
+            <div class="grid md:grid-cols-2 gap-4">
+              <input required x-model="mokeb.responsibleName" placeholder="نام و نام خانوادگی مسئول" class="field-input w-full px-4 py-3 rounded-xl">
+              <input required x-model="mokeb.nationalId" placeholder="کد ملی" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input required x-model="mokeb.mobile" placeholder="شماره همراه" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input x-model="mokeb.landline" placeholder="شماره ثابت (اختیاری)" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input required x-model="mokeb.province" placeholder="استان" class="field-input w-full px-4 py-3 rounded-xl">
+              <input required x-model="mokeb.county" placeholder="شهرستان" class="field-input w-full px-4 py-3 rounded-xl">
+            </div>
+            <textarea x-model="mokeb.fullAddress" placeholder="آدرس کامل" class="field-input w-full px-4 py-3 rounded-xl h-20 resize-none"></textarea>
+          </fieldset>
+
+          <fieldset class="space-y-4 pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">🏕️ اطلاعات موکب</legend>
+            <div class="grid md:grid-cols-2 gap-4">
+              <input required x-model="mokeb.name" placeholder="نام موکب" class="field-input w-full px-4 py-3 rounded-xl">
+              <input x-model="mokeb.code" placeholder="کد موکب (در صورت وجود)" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input required x-model="mokeb.location" placeholder="محل استقرار (مسیر / کیلومتر)" class="field-input w-full px-4 py-3 rounded-xl md:col-span-2">
+              <input x-model="mokeb.dailyCapacity" type="number" placeholder="ظرفیت پذیرش روزانه (نفر)" class="field-input w-full px-4 py-3 rounded-xl">
+              <input x-model="mokeb.staffCount" type="number" placeholder="تعداد خادمان موکب" class="field-input w-full px-4 py-3 rounded-xl">
+
+              <div class="relative">
+                <label class="text-xs block mb-1" style="color:var(--dust)">تاریخ شروع فعالیت (شمسی)</label>
+                <button type="button" @click="openDP('mokebStart')" class="field-input w-full px-4 py-3 rounded-xl text-right" x-text="formatJalaliDisplay(mokeb.startDate) || 'انتخاب تاریخ'"></button>
+              </div>
+              <div class="relative">
+                <label class="text-xs block mb-1" style="color:var(--dust)">تاریخ پایان فعالیت (شمسی)</label>
+                <button type="button" @click="openDP('mokebEnd')" class="field-input w-full px-4 py-3 rounded-xl text-right" x-text="formatJalaliDisplay(mokeb.endDate) || 'انتخاب تاریخ'"></button>
+              </div>
+              <input x-model="mokeb.hours" placeholder="ساعت فعالیت (مثال: ۰۰-۲۴)" class="field-input w-full px-4 py-3 rounded-xl md:col-span-2">
+            </div>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-2" style="color:var(--lantern-2)">📍 موقعیت موکب روی نقشه</legend>
+            <p class="text-[11px] mb-2" style="color:var(--dust)">روی نقشه کلیک کنید تا محل موکب مشخص شود.</p>
+            <div id="mokebMapContainer" x-effect="if(currentTab==='form_mokeb'){ $nextTick(()=>initMokebMap()) }" style="height:260px" class="rounded-2xl overflow-hidden border" :style="'border-color:var(--line)'"></div>
+            <p class="text-[11px] mt-2" style="color:var(--dust)">مختصات انتخاب‌شده: <span class="font-mono" x-text="(mokeb.lat && mokeb.lng) ? (mokeb.lat+', '+mokeb.lng) : 'ثبت نشده'"></span></p>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-3" style="color:var(--lantern-2)">🧾 خدمات قابل ارائه موکب</legend>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+              <template x-for="svc in mokebServiceList" :key="svc">
+                <label class="chip flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer text-xs">
+                  <input type="checkbox" :value="svc" x-model="mokeb.services" class="accent-[#c9962c]"><span x-text="svc"></span>
+                </label>
+              </template>
+            </div>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t space-y-3" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">📎 مدارک موکب</legend>
+            <div class="grid md:grid-cols-2 gap-3 text-xs">
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">تصویر مجوز موکب</span><input type="file" @change="captureFile($event,'mokeb','permitFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">تصویر کارت ملی مسئول</span><input type="file" @change="captureFile($event,'mokeb','idFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">عکس موکب</span><input type="file" @change="captureFile($event,'mokeb','photoFile')" class="field-input rounded-xl px-3 py-2"></label>
+            </div>
+          </fieldset>
+
+          <div class="flex gap-3 pt-3">
+            <button type="submit" class="lantern-btn flex-1 py-3.5 rounded-xl font-black">✅ ثبت موکب</button>
+            <button type="button" @click="currentTab='landing'" class="px-6 py-3.5 rounded-xl font-bold border" style="border-color:var(--line); color:var(--dust)">بازگشت</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ VEHICLE FORM ============ -->
+    <div x-show="currentTab==='form_vehicle'" class="fade-in max-w-3xl mx-auto">
+      <div class="card-panel rounded-3xl p-6 md:p-9">
+        <h3 class="display text-xl md:text-2xl font-black mb-1">🚐 ثبت ناوگان حمل‌ونقل</h3>
+        <p class="text-xs mb-6" style="color:var(--dust)">مدارک بر اساس نوع خودرو متفاوت است؛ لطفاً موارد مربوطه را کامل کنید.</p>
+        <form @submit.prevent="submitVehicle()" class="space-y-6">
+          <fieldset class="space-y-4">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">👤 اطلاعات مالک</legend>
+            <div class="grid md:grid-cols-2 gap-4">
+              <input required x-model="vehicle.ownerName" placeholder="نام و نام خانوادگی مالک" class="field-input w-full px-4 py-3 rounded-xl">
+              <input required x-model="vehicle.ownerNationalId" placeholder="کد ملی مالک" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input required x-model="vehicle.ownerMobile" placeholder="شماره همراه" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input x-model="vehicle.ownerAddress" placeholder="آدرس" class="field-input w-full px-4 py-3 rounded-xl">
+            </div>
+          </fieldset>
+
+          <fieldset class="space-y-4 pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">🚗 اطلاعات خودرو</legend>
+            <div class="grid md:grid-cols-2 gap-4">
+              <select x-model="vehicle.type" class="field-input w-full px-4 py-3 rounded-xl">
+                <option value="">نوع خودرو را انتخاب کنید</option>
+                <option value="سواری">🚗 سواری</option><option value="وانت">🛻 وانت</option>
+                <option value="مینی‌بوس">🚐 مینی‌بوس</option><option value="اتوبوس">🚌 اتوبوس</option>
+                <option value="کامیون">🚚 کامیون</option><option value="تریلی">🚛 تریلی</option>
+                <option value="آمبولانس">🚑 آمبولانس</option><option value="موتور">🏍️ موتور</option>
+              </select>
+              <input x-model="vehicle.brand" placeholder="برند" class="field-input w-full px-4 py-3 rounded-xl">
+              <input x-model="vehicle.model" placeholder="مدل" class="field-input w-full px-4 py-3 rounded-xl">
+              <input x-model="vehicle.year" type="number" placeholder="سال ساخت" class="field-input w-full px-4 py-3 rounded-xl">
+              <input x-model="vehicle.color" placeholder="رنگ" class="field-input w-full px-4 py-3 rounded-xl">
+              <input required x-model="vehicle.plate" placeholder="شماره پلاک" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input x-model="vehicle.vin" placeholder="شماره VIN" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input x-model="vehicle.engineNumber" placeholder="شماره موتور" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input x-model="vehicle.chassisNumber" placeholder="شماره شاسی" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+            </div>
+            <div x-show="vehicle.type==='سواری'"><input x-model="vehicle.capacity" type="number" placeholder="تعداد صندلی" class="field-input w-full px-4 py-3 rounded-xl"></div>
+            <div x-show="vehicle.type==='وانت'"><input x-model="vehicle.capacity" placeholder="ظرفیت (کیلوگرم)" class="field-input w-full px-4 py-3 rounded-xl"></div>
+            <div x-show="vehicle.type==='مینی‌بوس'"><input x-model="vehicle.capacity" type="number" placeholder="ظرفیت (نفر)" class="field-input w-full px-4 py-3 rounded-xl"></div>
+            <div x-show="vehicle.type==='اتوبوس'"><input x-model="vehicle.capacity" type="number" placeholder="ظرفیت مسافر (نفر)" class="field-input w-full px-4 py-3 rounded-xl"></div>
+            <div x-show="vehicle.type==='کامیون' || vehicle.type==='تریلی'"><input x-model="vehicle.capacity" placeholder="ظرفیت بار (تن)" class="field-input w-full px-4 py-3 rounded-xl"></div>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-2" style="color:var(--lantern-2)">📍 محل فعالیت روی نقشه (اختیاری)</legend>
+            <div id="vehicleMapContainer" x-effect="if(currentTab==='form_vehicle'){ $nextTick(()=>initVehicleMap()) }" style="height:220px" class="rounded-2xl overflow-hidden border" :style="'border-color:var(--line)'"></div>
+            <p class="text-[11px] mt-2" style="color:var(--dust)">مختصات: <span class="font-mono" x-text="(vehicle.lat && vehicle.lng) ? (vehicle.lat+', '+vehicle.lng) : 'ثبت نشده'"></span></p>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-3" style="color:var(--lantern-2)">📄 مدارک موجود</legend>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+              <template x-for="doc in vehicleDocList" :key="doc">
+                <label class="chip flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" :value="doc" x-model="vehicle.docsPresent" class="accent-[#c9962c]"><span x-text="doc"></span></label>
+              </template>
+            </div>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-3" style="color:var(--lantern-2)">🤝 نوع همکاری</legend>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+              <template x-for="c in cooperationList" :key="c">
+                <label class="chip flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" :value="c" x-model="vehicle.cooperationTypes" class="accent-[#c9962c]"><span x-text="c"></span></label>
+              </template>
+            </div>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-2" style="color:var(--lantern-2)">🗺️ محدوده فعالیت</legend>
+            <select x-model="vehicle.activityRange" class="field-input w-full px-4 py-3 rounded-xl">
+              <option value="داخل شهرستان">داخل شهرستان</option><option value="استان">سطح استان</option>
+              <option value="مرز سومار">مرز سومار</option><option value="عراق">داخل خاک عراق</option>
+            </select>
+          </fieldset>
+
+          <fieldset class="pt-2 border-t space-y-3" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">📎 بارگذاری مدارک و تصاویر</legend>
+            <div class="grid md:grid-cols-2 gap-3 text-xs">
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">عکس کارت ملی مالک</span><input type="file" @change="captureFile($event,'vehicle','idFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">عکس گواهینامه</span><input type="file" @change="captureFile($event,'vehicle','licenseFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">عکس کارت خودرو</span><input type="file" @change="captureFile($event,'vehicle','carCardFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">تصویر بیمه‌نامه</span><input type="file" @change="captureFile($event,'vehicle','insuranceFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">تصویر معاینه فنی</span><input type="file" @change="captureFile($event,'vehicle','inspectionFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">تصویر خودرو (جلو/عقب/بغل)</span><input type="file" @change="captureFile($event,'vehicle','photosFile')" class="field-input rounded-xl px-3 py-2"></label>
+            </div>
+          </fieldset>
+
+          <div class="flex gap-3 pt-3">
+            <button type="submit" class="lantern-btn flex-1 py-3.5 rounded-xl font-black">✅ ثبت خودرو</button>
+            <button type="button" @click="currentTab='landing'" class="px-6 py-3.5 rounded-xl font-bold border" style="border-color:var(--line); color:var(--dust)">بازگشت</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ KHADEM FORM ============ -->
+    <div x-show="currentTab==='form_khadem'" class="fade-in max-w-3xl mx-auto">
+      <div class="card-panel rounded-3xl p-6 md:p-9">
+        <h3 class="display text-xl md:text-2xl font-black mb-1">🤝 ثبت خادم افتخاری</h3>
+        <p class="text-xs mb-6" style="color:var(--dust)">مشخصات و مهارت شما در نقشه خدمت‌رسانی ستاد ثبت می‌شود.</p>
+        <form @submit.prevent="submitKhadem()" class="space-y-6">
+          <fieldset class="space-y-4">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">👤 مشخصات فردی</legend>
+            <div class="grid md:grid-cols-2 gap-4">
+              <input required x-model="khadem.name" placeholder="نام و نام خانوادگی" class="field-input w-full px-4 py-3 rounded-xl">
+              <input required x-model="khadem.nationalId" placeholder="کد ملی" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input required x-model="khadem.mobile" placeholder="شماره همراه" class="field-input w-full px-4 py-3 rounded-xl font-mono">
+              <input x-model="khadem.city" placeholder="شهر محل سکونت" class="field-input w-full px-4 py-3 rounded-xl">
+            </div>
+          </fieldset>
+          <fieldset class="pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-3" style="color:var(--lantern-2)">🛠️ مهارت‌ها</legend>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+              <template x-for="s in khademSkillList" :key="s">
+                <label class="chip flex items-center gap-2 px-3 py-2 rounded-xl cursor-pointer"><input type="checkbox" :value="s" x-model="khadem.skills" class="accent-[#c9962c]"><span x-text="s"></span></label>
+              </template>
+            </div>
+          </fieldset>
+          <fieldset class="space-y-4 pt-2 border-t" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">🕐 زمان و محل خدمت</legend>
+            <div class="grid md:grid-cols-2 gap-4">
+              <div>
+                <label class="text-xs block mb-1" style="color:var(--dust)">از تاریخ (شمسی)</label>
+                <button type="button" @click="openDP('khademFrom')" class="field-input w-full px-4 py-3 rounded-xl text-right" x-text="formatJalaliDisplay(khadem.fromDate) || 'انتخاب تاریخ'"></button>
+              </div>
+              <div>
+                <label class="text-xs block mb-1" style="color:var(--dust)">تا تاریخ (شمسی)</label>
+                <button type="button" @click="openDP('khademTo')" class="field-input w-full px-4 py-3 rounded-xl text-right" x-text="formatJalaliDisplay(khadem.toDate) || 'انتخاب تاریخ'"></button>
+              </div>
+              <input x-model="khadem.serviceLocation" placeholder="محل خدمت (نام موکب یا ایستگاه)" class="field-input w-full px-4 py-3 rounded-xl md:col-span-2">
+            </div>
+          </fieldset>
+          <fieldset class="pt-2 border-t space-y-3" style="border-color:var(--line)">
+            <legend class="font-bold text-sm mb-1" style="color:var(--lantern-2)">📎 تصاویر</legend>
+            <div class="grid md:grid-cols-2 gap-3 text-xs">
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">تصویر کارت ملی</span><input type="file" @change="captureFile($event,'khadem','idFile')" class="field-input rounded-xl px-3 py-2"></label>
+              <label class="flex flex-col gap-1"><span style="color:var(--dust)">عکس پرسنلی</span><input type="file" @change="captureFile($event,'khadem','photoFile')" class="field-input rounded-xl px-3 py-2"></label>
+            </div>
+          </fieldset>
+          <div class="flex gap-3 pt-3">
+            <button type="submit" class="lantern-btn flex-1 py-3.5 rounded-xl font-black">✅ ثبت خادم</button>
+            <button type="button" @click="currentTab='landing'" class="px-6 py-3.5 rounded-xl font-bold border" style="border-color:var(--line); color:var(--dust)">بازگشت</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ============ LOGIN ============ -->
+    <div x-show="currentTab==='login'" class="fade-in max-w-md mx-auto">
+      <div class="card-panel rounded-3xl p-8">
+        <h3 class="display text-xl font-black text-center mb-8">🔐 ورود مدیریت ستاد</h3>
+        <form @submit.prevent="login()" class="space-y-4">
+          <input x-model="loginForm.username" placeholder="نام کاربری" required class="field-input w-full px-4 py-3 rounded-xl">
+          <input type="password" x-model="loginForm.password" placeholder="رمز عبور" required class="field-input w-full px-4 py-3 rounded-xl">
+          <p x-show="loginError" class="text-xs text-center" style="color:#e59a9a">نام کاربری یا رمز عبور نادرست است.</p>
+          <button type="submit" class="lantern-btn w-full py-3 rounded-xl font-black">ورود</button>
+          <button type="button" @click="currentTab='landing'" class="w-full py-3 rounded-xl font-bold border" style="border-color:var(--line); color:var(--dust)">بازگشت</button>
+        </form>
+        <p class="text-[10px] text-center mt-6" style="color:var(--dust)">حساب پیش‌فرض: admin / admin123 — پس از ورود، رمز را از بخش تنظیمات امنیت تغییر دهید.</p>
+      </div>
+    </div>
+
+    <!-- ============ ADMIN DASHBOARD ============ -->
+    <div x-show="currentTab==='admin_dashboard' && isLoggedIn" class="fade-in space-y-6">
+      <div class="rounded-3xl p-7 md:p-9 border" style="border-color:var(--line); background:linear-gradient(160deg,#163b2f,#12140f);">
+        <h3 class="display text-2xl font-black">📊 پنل مدیریت ستاد</h3>
+        <p class="text-xs mt-2" style="color:#cdd6cf">خوش آمدید، <span x-text="currentUser.displayName"></span> (<span x-text="currentUser.role"></span>)</p>
+      </div>
+
+      <!-- sub nav -->
+      <div class="flex flex-wrap gap-2">
+        <button @click="adminSection='overview'" :class="adminSection==='overview' ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">نمای کلی</button>
+        <button x-show="canView('mokeb')" @click="adminSection='records'; recordFilter='mokeb'" :class="(adminSection==='records'&&recordFilter==='mokeb') ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">موکب‌ها</button>
+        <button x-show="canView('vehicle')" @click="adminSection='records'; recordFilter='vehicle'" :class="(adminSection==='records'&&recordFilter==='vehicle') ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">خودروها</button>
+        <button x-show="canView('khadem')" @click="adminSection='records'; recordFilter='khadem'" :class="(adminSection==='records'&&recordFilter==='khadem') ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">خادمین</button>
+        <button @click="adminSection='map'" :class="adminSection==='map' ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">نقشه</button>
+        <button x-show="currentUser.role==='مدیر کل'" @click="adminSection='log'" :class="adminSection==='log' ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">ثبت فعالیت‌ها</button>
+        <button @click="adminSection='contact'" :class="adminSection==='contact' ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">تماس و کمک مالی</button>
+        <button @click="adminSection='settings'" :class="adminSection==='settings' ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">تنظیمات امنیت</button>
+        <button x-show="currentUser.role==='مدیر کل'" @click="adminSection='users'" :class="adminSection==='users' ? 'lantern-btn':'chip'" class="px-4 py-2 rounded-xl text-xs font-bold">مدیریت کاربران</button>
+      </div>
+
+      <!-- OVERVIEW -->
+      <div x-show="adminSection==='overview'" class="space-y-6">
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div class="card-panel rounded-2xl p-5 text-center"><p class="text-2xl font-black" style="color:var(--lantern-2)" x-text="toFa(stats.mokeb)"></p><p class="text-[11px] mt-1 font-bold" style="color:var(--dust)">موکب</p></div>
+          <div class="card-panel rounded-2xl p-5 text-center"><p class="text-2xl font-black" style="color:var(--lantern-2)" x-text="toFa(stats.vehicle)"></p><p class="text-[11px] mt-1 font-bold" style="color:var(--dust)">خودرو</p></div>
+          <div class="card-panel rounded-2xl p-5 text-center"><p class="text-2xl font-black" style="color:var(--lantern-2)" x-text="toFa(stats.khadem)"></p><p class="text-[11px] mt-1 font-bold" style="color:var(--dust)">خادم</p></div>
+          <div class="card-panel rounded-2xl p-5 text-center"><p class="text-2xl font-black" style="color:var(--lantern-2)" x-text="toFa(totalAccommodationCapacity())"></p><p class="text-[11px] mt-1 font-bold" style="color:var(--dust)">ظرفیت اسکان (نفر)</p></div>
+          <div class="card-panel rounded-2xl p-5 text-center"><p class="text-2xl font-black" style="color:var(--lantern-2)" x-text="toFa(totalTransportCapacity())"></p><p class="text-[11px] mt-1 font-bold" style="color:var(--dust)">ظرفیت حمل مسافر (نفر)</p></div>
+          <div class="card-panel rounded-2xl p-5 text-center md:col-span-2">
+            <p class="text-[11px] font-bold mb-2" style="color:var(--dust)">تعداد زائران جابه‌جا شده (به‌روزرسانی دستی توسط ستاد)</p>
+            <div class="flex items-center justify-center gap-2">
+              <input type="number" x-model="settings.pilgrimsMoved" class="field-input px-3 py-2 rounded-xl w-32 text-center font-mono">
+              <button @click="saveSettings()" class="alam-btn px-4 py-2 rounded-xl text-xs font-bold">ذخیره</button>
+            </div>
+          </div>
+        </div>
+        <div class="card-panel rounded-2xl p-5">
+          <p class="font-bold text-sm mb-3" style="color:var(--lantern-2)">آخرین ثبت‌ها</p>
+          <div class="space-y-2">
+            <template x-for="item in latestSubmissions()" :key="item.id">
+              <div class="flex items-center justify-between text-xs border-b py-2" style="border-color:var(--line)">
+                <span x-text="item.name"></span><span class="chip px-2 py-1 rounded-full" x-text="item.typeDisplay"></span><span style="color:var(--dust)" x-text="item.createdAtDisplay"></span>
+              </div>
+            </template>
+            <p x-show="submissions.length===0" class="text-xs text-center py-4" style="color:var(--dust)">هنوز ثبتی وجود ندارد.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- RECORDS -->
+      <div x-show="adminSection==='records'" class="space-y-4">
+        <div class="flex flex-col md:flex-row gap-3">
+          <input x-model="searchQuery" placeholder="جستجو بر اساس نام موکب، کد ملی، موبایل یا پلاک..." class="field-input flex-1 px-4 py-3 rounded-xl">
+        </div>
+        <div class="card-panel rounded-3xl overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs md:text-sm">
+              <thead style="background:rgba(201,150,44,.12)">
+                <tr><th class="p-3 md:p-4" style="color:var(--lantern-2)">نام</th><th class="p-3 md:p-4" style="color:var(--lantern-2)">تماس</th><th class="p-3 md:p-4" style="color:var(--lantern-2)">نوع</th><th class="p-3 md:p-4" style="color:var(--lantern-2)">جزئیات</th><th class="p-3 md:p-4" style="color:var(--lantern-2)">تاریخ ثبت</th><th class="p-3 md:p-4" style="color:var(--lantern-2)">عملیات</th></tr>
+              </thead>
+              <tbody class="divide-y" style="border-color:var(--line)">
+                <template x-for="item in filteredSubmissions()" :key="item.id">
+                  <tr class="hover:bg-white/5 transition">
+                    <td class="p-3 md:p-4 font-bold" x-text="item.name"></td>
+                    <td class="p-3 md:p-4 font-mono" style="color:var(--lantern-2)" x-text="item.phone"></td>
+                    <td class="p-3 md:p-4"><span class="px-3 py-1 rounded-full font-bold text-[10px] md:text-xs chip" x-text="item.typeDisplay"></span></td>
+                    <td class="p-3 md:p-4 max-w-xs truncate" style="color:#cdd6cf" x-text="item.details" :title="item.details"></td>
+                    <td class="p-3 md:p-4 text-[11px]" style="color:var(--dust)" x-text="item.createdAtDisplay"></td>
+                    <td class="p-3 md:p-4 flex gap-2">
+                      <button @click="printCard(item)" class="alam-btn px-3 py-1.5 rounded-lg font-bold text-[10px] md:text-xs">🪪 کارت</button>
+                      <button x-show="canManage(item.type)" @click="deleteItem(item.id)" class="px-3 py-1.5 rounded-lg font-bold text-[10px] md:text-xs border" style="border-color:#7a2b2b; color:#e59a9a">🗑️ حذف</button>
+                    </td>
+                  </tr>
+                </template>
+                <tr x-show="filteredSubmissions().length===0"><td colspan="6" class="p-10 text-center font-bold" style="color:var(--dust)">📭 پرونده‌ای یافت نشد.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="flex flex-col md:flex-row gap-3">
+          <button @click="downloadExcel()" class="alam-btn flex-1 py-3.5 rounded-2xl font-black">📥 خروجی اکسل (xlsx)</button>
+          <button @click="downloadPDF()" class="lantern-btn flex-1 py-3.5 rounded-2xl font-black">🖨️ خروجی PDF</button>
+        </div>
+      </div>
+
+      <!-- MAP -->
+      <div x-show="adminSection==='map'" class="space-y-3">
+        <p class="text-xs" style="color:var(--dust)">موقعیت موکب‌ها و خودروهای ثبت‌شده روی نقشه</p>
+        <div id="adminMapContainer" x-effect="if(currentTab==='admin_dashboard' && adminSection==='map'){ $nextTick(()=>initAdminMap()) }" style="height:420px" class="rounded-2xl overflow-hidden border" :style="'border-color:var(--line)'"></div>
+      </div>
+
+      <!-- ACTIVITY LOG -->
+      <div x-show="adminSection==='log'" class="card-panel rounded-3xl overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-right text-xs">
+            <thead style="background:rgba(201,150,44,.12)"><tr><th class="p-3" style="color:var(--lantern-2)">زمان</th><th class="p-3" style="color:var(--lantern-2)">کاربر</th><th class="p-3" style="color:var(--lantern-2)">عملیات</th><th class="p-3" style="color:var(--lantern-2)">جزئیات</th></tr></thead>
+            <tbody class="divide-y" style="border-color:var(--line)">
+              <template x-for="(log,i) in [...activityLog].reverse()" :key="i">
+                <tr><td class="p-3" style="color:var(--dust)" x-text="log.time"></td><td class="p-3 font-bold" x-text="log.user"></td><td class="p-3" x-text="log.action"></td><td class="p-3" style="color:#cdd6cf" x-text="log.detail"></td></tr>
+              </template>
+              <tr x-show="activityLog.length===0"><td colspan="4" class="p-8 text-center" style="color:var(--dust)">فعالیتی ثبت نشده است.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- CONTACT & FINANCIAL -->
+      <div x-show="adminSection==='contact'" class="max-w-lg space-y-6">
+        <div class="card-panel rounded-3xl p-6">
+          <h4 class="font-bold mb-1" style="color:var(--lantern-2)">📞 اطلاعات تماس عمومی</h4>
+          <p class="text-[11px] mb-4" style="color:var(--dust)">شماره تماس و کانال ایتا ثابت هستند؛ فقط ایمیل از این پنل قابل ویرایش است.</p>
+          <div class="space-y-3">
+            <input class="field-input w-full px-4 py-3 rounded-xl opacity-70 font-mono" dir="ltr" :value="contactPhoneRaw" disabled>
+            <input class="field-input w-full px-4 py-3 rounded-xl opacity-70" dir="ltr" :value="eitaaLink" disabled>
+            <input type="email" x-model="settings.contactEmail" placeholder="ایمیل تماس (example@email.com)" class="field-input w-full px-4 py-3 rounded-xl" dir="ltr">
+          </div>
+          <button @click="saveSettings()" class="alam-btn w-full py-3 rounded-xl font-black mt-4">ذخیره ایمیل</button>
+        </div>
+        <div class="card-panel rounded-3xl p-6">
+          <h4 class="font-bold mb-1" style="color:var(--lantern-2)">🏦 اطلاعات حساب بانکی کمک‌های مالی</h4>
+          <p class="text-[11px] mb-4" style="color:var(--dust)">این اطلاعات در بخش «کمک‌های مالی» صفحه اصلی برای همه بازدیدکنندگان نمایش داده می‌شود. تا زمانی که تکمیل نشود، خالی می‌ماند.</p>
+          <div class="space-y-3">
+            <input x-model="settings.bank.holderName" placeholder="نام صاحب حساب" class="field-input w-full px-4 py-3 rounded-xl">
+            <input x-model="settings.bank.bankName" placeholder="نام بانک" class="field-input w-full px-4 py-3 rounded-xl">
+            <input x-model="settings.bank.cardNumber" placeholder="شماره کارت" class="field-input w-full px-4 py-3 rounded-xl font-mono" dir="ltr">
+            <input x-model="settings.bank.shabaNumber" placeholder="شماره شبا (مثال: IR000000000000000000000000)" class="field-input w-full px-4 py-3 rounded-xl font-mono" dir="ltr">
+            <textarea x-model="settings.bank.description" placeholder="توضیحات (اختیاری)" class="field-input w-full px-4 py-3 rounded-xl h-20 resize-none"></textarea>
+          </div>
+          <button @click="saveSettings()" class="alam-btn w-full py-3 rounded-xl font-black mt-4">ذخیره اطلاعات بانکی</button>
+          <p x-show="bankSaveMsg" class="text-xs mt-2 text-center" style="color:#7fd9b0" x-text="bankSaveMsg"></p>
+        </div>
+      </div>
+
+      <!-- SETTINGS -->
+      <div x-show="adminSection==='settings'" class="max-w-lg space-y-6">
+        <div class="card-panel rounded-3xl p-6">
+          <h4 class="font-bold mb-4" style="color:var(--lantern-2)">🔑 تغییر رمز عبور</h4>
+          <div class="space-y-3">
+            <input class="field-input w-full px-4 py-3 rounded-xl opacity-70" :value="currentUser.username" disabled>
+            <input type="password" x-model="pwForm.current" placeholder="رمز فعلی" class="field-input w-full px-4 py-3 rounded-xl">
+            <input type="password" x-model="pwForm.next" placeholder="رمز جدید" class="field-input w-full px-4 py-3 rounded-xl">
+            <input type="password" x-model="pwForm.confirm" placeholder="تکرار رمز جدید" class="field-input w-full px-4 py-3 rounded-xl">
+            <p x-show="pwMessage" class="text-xs" :style="pwSuccess ? 'color:#7fd9b0' : 'color:#e59a9a'" x-text="pwMessage"></p>
+            <button @click="changePassword()" class="lantern-btn w-full py-3 rounded-xl font-black">ذخیره رمز جدید</button>
+          </div>
+        </div>
+        <div x-show="currentUser.role==='مدیر کل'" class="card-panel rounded-3xl p-6">
+          <h4 class="font-bold mb-4" style="color:var(--lantern-2)">🕋 تنظیم دقیق تاریخ اربعین</h4>
+          <p class="text-[11px] mb-3" style="color:var(--dust)">در صورت اعلام رسمی تاریخ توسط مراجع، آن را اینجا اصلاح کنید.</p>
+          <button type="button" @click="openDP('arbaeenTarget')" class="field-input w-full px-4 py-3 rounded-xl text-right" x-text="formatJalaliDisplay(settings.arbaeenJalali)"></button>
+          <button @click="saveSettings()" class="alam-btn w-full py-3 rounded-xl font-black mt-3">ذخیره تاریخ</button>
+        </div>
+        <p class="text-[10px]" style="color:var(--dust)">⚠️ توجه: این سامانه یک برنامه تحت مرورگر است و اطلاعات کاربری در همین مرورگر ذخیره می‌شود؛ برای امنیت سازمانی واقعی، در آینده به یک سرور اختصاصی نیاز خواهید داشت.</p>
+      </div>
+
+      <!-- USERS -->
+      <div x-show="adminSection==='users' && currentUser.role==='مدیر کل'" class="space-y-4 max-w-2xl">
+        <div class="card-panel rounded-3xl p-6 space-y-3">
+          <h4 class="font-bold mb-2" style="color:var(--lantern-2)">➕ افزودن کاربر جدید</h4>
+          <div class="grid md:grid-cols-2 gap-3">
+            <input x-model="newUser.username" placeholder="نام کاربری" class="field-input px-4 py-3 rounded-xl">
+            <input x-model="newUser.displayName" placeholder="نام نمایشی" class="field-input px-4 py-3 rounded-xl">
+            <input type="password" x-model="newUser.password" placeholder="رمز عبور" class="field-input px-4 py-3 rounded-xl">
+            <select x-model="newUser.role" class="field-input px-4 py-3 rounded-xl">
+              <option>مسئول ثبت موکب</option><option>مسئول ترابری</option><option>مسئول خادمان</option><option>فقط مشاهده گزارش‌ها</option><option>مدیر کل</option>
+            </select>
+          </div>
+          <p x-show="userMsg" class="text-xs" style="color:#e59a9a" x-text="userMsg"></p>
+          <button @click="addUser()" class="lantern-btn w-full py-3 rounded-xl font-black">ایجاد کاربر</button>
+        </div>
+        <div class="card-panel rounded-3xl overflow-hidden">
+          <table class="w-full text-right text-xs">
+            <thead style="background:rgba(201,150,44,.12)"><tr><th class="p-3" style="color:var(--lantern-2)">نام کاربری</th><th class="p-3" style="color:var(--lantern-2)">نام نمایشی</th><th class="p-3" style="color:var(--lantern-2)">نقش</th><th class="p-3" style="color:var(--lantern-2)">عملیات</th></tr></thead>
+            <tbody class="divide-y" style="border-color:var(--line)">
+              <template x-for="u in users" :key="u.username">
+                <tr><td class="p-3 font-mono" x-text="u.username"></td>
+                    <td class="p-3" x-text="u.displayName"></td>
+                    <td class="p-3" x-text="u.role"></td>
+                    <td class="p-3"><button x-show="u.username!==currentUser.username" @click="removeUser(u.username)" class="px-3 py-1.5 rounded-lg font-bold text-[10px] border" style="border-color:#7a2b2b; color:#e59a9a">حذف</button></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <button @click="currentTab='landing'" class="w-full py-3 rounded-2xl font-bold border mt-4" style="border-color:var(--line); color:var(--dust)">بازگشت به صفحه اصلی</button>
+    </div>
+
+    <!-- ============ PRINT CARD ============ -->
+    <div x-show="currentTab==='print_card'" class="fade-in">
+      <div class="py-10" id="printArea">
+        <div class="max-w-md mx-auto print-card text-white p-8 rounded-3xl shadow-2xl relative border" style="border-color:var(--lantern)">
+          <div class="text-center border-b-2 pb-4 mb-6" style="border-color:rgba(201,150,44,.4)"><h4 class="font-black text-lg" style="color:var(--lantern-2)">کارت خدمت افتخاری</h4><p class="text-xs mt-1 text-emerald-200">ستاد مردمی اربعین گیلانغرب</p></div>
+          <div class="space-y-4">
+            <div class="flex justify-center mb-4"><div class="w-28 h-32 bg-emerald-900/50 rounded-xl border-2 flex items-center justify-center text-center" style="border-color:rgba(201,150,44,.4)"><p class="text-xs text-emerald-200 font-bold">📷<br>تصویر پرسنلی</p></div></div>
+            <div class="bg-black/20 rounded-xl p-4 space-y-3 text-sm">
+              <div><p class="text-xs text-emerald-300 mb-1">نام و نام خانوادگی</p><p class="font-black text-lg" x-text="activeCard.name"></p></div>
+              <div><p class="text-xs text-emerald-300 mb-1">کد ملی</p><p class="font-mono" x-text="activeCard.nationalId"></p></div>
+              <div><p class="text-xs text-emerald-300 mb-1">نوع مسئولیت</p><p class="font-bold" x-text="activeCard.typeDisplay"></p></div>
+              <div><p class="text-xs text-emerald-300 mb-1">کد تایید</p><p class="font-mono font-bold" style="color:var(--lantern-2)" x-text="cardCode(activeCard)"></p></div>
+            </div>
+            <div class="pt-4 border-t flex justify-between text-xs text-emerald-300" style="border-color:rgba(201,150,44,.4)"><span>امضای رئیس ستاد</span><span>مهر دیجیتال</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="text-center space-y-3 no-print mt-6">
+        <button onclick="window.print()" class="lantern-btn px-8 py-3 rounded-xl font-black">🖨️ پرینت کارت</button>
+        <button @click="currentTab='admin_dashboard'" class="block mx-auto px-8 py-3 rounded-xl font-bold border" style="border-color:var(--line); color:var(--dust)">بازگشت به پنل</button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- ============ SHARED PERSIAN DATE PICKER POPOVER ============ -->
+  <div x-show="dp.open" x-cloak @click.self="dp.open=false" class="fixed inset-0 z-[999] flex items-center justify-center bg-black/60 no-print">
+    <div class="dp-pop rounded-2xl p-4 w-72" @click.outside="dp.open=false">
+      <div class="flex items-center justify-between mb-3">
+        <button type="button" @click="dpNextMonth()" class="px-2 py-1 text-lg" style="color:var(--lantern-2)">›</button>
+        <p class="font-bold text-sm" x-text="jalaliMonthNames[dp.jm-1] + ' ' + toFa(dp.jy)"></p>
+        <button type="button" @click="dpPrevMonth()" class="px-2 py-1 text-lg" style="color:var(--lantern-2)">‹</button>
+      </div>
+      <div class="grid grid-cols-7 gap-1 mb-1 text-[10px] text-center" style="color:var(--dust)">
+        <span>ش</span><span>ی</span><span>د</span><span>س</span><span>چ</span><span>پ</span><span>ج</span>
+      </div>
+      <div class="grid grid-cols-7 gap-1">
+        <template x-for="(d,i) in dpDaysArray()" :key="i">
+          <div>
+            <div x-show="d===null"></div>
+            <div x-show="d!==null" class="dp-day" @click="d && dpSelectDay(d)" x-text="d ? toFa(d) : ''"></div>
+          </div>
+        </template>
+      </div>
+      <button type="button" @click="dpSelectToday()" class="w-full mt-3 py-2 rounded-lg text-xs font-bold chip">امروز</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function pad2(n){ return String(n).padStart(2,'0'); }
+
+/* ---- Jalali <-> Gregorian (Birashk algorithm) ---- */
+function g2j(gy, gm, gd) {
+  var g_d_m = [0,31,59,90,120,151,181,212,243,273,304,334];
+  var jy;
+  if (gy<=1600){ jy=0; gy-=621; } else { jy=979; gy-=1600; }
+  var gy2 = (gm>2)? (gy+1) : gy;
+  var days = (365*gy) + (parseInt((gy2+3)/4)) - (parseInt((gy2+99)/100)) + (parseInt((gy2+399)/400)) - 80 + gd + g_d_m[gm-1];
+  jy += 33*parseInt(days/12053); days %= 12053;
+  jy += 4*parseInt(days/1461); days %= 1461;
+  if (days > 365){ jy += parseInt((days-1)/365); days = (days-1)%365; }
+  var jm, jd;
+  if (days < 186){ jm = 1 + parseInt(days/31); jd = 1 + (days%31); }
+  else { jm = 7 + parseInt((days-186)/30); jd = 1 + ((days-186)%30); }
+  return [jy, jm, jd];
+}
+function j2g(jy, jm, jd) {
+  var gy;
+  if (jy > 979){ gy = 1600; jy -= 979; } else { gy = 621; }
+  var days = (365*jy) + (parseInt(jy/33)*8) + parseInt(((jy%33)+3)/4) + 78 + jd + ((jm<7)? (jm-1)*31 : ((jm-7)*30)+186);
+  gy += 400*parseInt(days/146097); days %= 146097;
+  if (days > 36524){ gy += 100*parseInt(--days/36524); days %= 36524; if (days >= 365) days++; }
+  gy += 4*parseInt(days/1461); days %= 1461;
+  if (days > 365){ gy += parseInt((days-1)/365); days = (days-1)%365; }
+  var gd = days+1;
+  var sal_a = [0,31, ((gy%4===0 && gy%100!==0)||(gy%400===0))?29:28, 31,30,31,30,31,31,30,31,30,31];
+  var gm; for (gm=0; gm<13; gm++){ var v = sal_a[gm]; if (gd <= v) break; gd -= v; }
+  return [gy, gm, gd];
+}
+function jalaliToDate(jy,jm,jd){ var g=j2g(jy,jm,jd); return new Date(g[0], g[1]-1, g[2]); }
+function jalaliMonthLength(jy,jm){
+  var jy2 = jm===12 ? jy+1 : jy, jm2 = jm===12 ? 1 : jm+1;
+  var d1 = jalaliToDate(jy,jm,1), d2 = jalaliToDate(jy2,jm2,1);
+  return Math.round((d2-d1)/86400000);
+}
+/* ---- Tabular Hijri <-> Gregorian (Kuwaiti algorithm) ---- */
+function gregorianToJD(y,m,d){
+  var a = Math.floor((14-m)/12), y2 = y+4800-a, m2 = m+12*a-3;
+  return d + Math.floor((153*m2+2)/5) + 365*y2 + Math.floor(y2/4) - Math.floor(y2/100) + Math.floor(y2/400) - 32045;
+}
+function jdToIslamic(jd){
+  jd = jd - 1948440 + 10632;
+  var n = Math.floor((jd-1)/10631);
+  jd = jd - 10631*n + 354;
+  var j = (Math.floor((10985-jd)/5316))*(Math.floor((50*jd)/17719)) + (Math.floor(jd/5670))*(Math.floor((43*jd)/15238));
+  jd = jd - (Math.floor((30-j)/15))*(Math.floor((17719*j)/50)) - (Math.floor(j/16))*(Math.floor((15238*j)/43)) + 29;
+  var im = Math.floor((24*jd)/709), id = jd - Math.floor((709*im)/24), iy = 30*n + j - 30;
+  return [iy, im, id];
+}
+function islamicToJD(iy,im,id){
+  return Math.floor((11*iy+3)/30) + 354*iy + 30*im - Math.floor((im-1)/2) + id + 1948440 - 385;
+}
+function jdToGregorian(jd){
+  var a=jd+32044, b=Math.floor((4*a+3)/146097), c=a-Math.floor((146097*b)/4);
+  var d=Math.floor((4*c+3)/1461), e=c-Math.floor((1461*d)/4), m=Math.floor((5*e+2)/153);
+  var day=e-Math.floor((153*m+2)/5)+1, month=m+3-12*Math.floor(m/10), year=100*b+d-4800+Math.floor(m/10);
+  return [year, month, day];
+}
+
+function systemCore(){
+  var maps = {}; // closure-held, kept out of Alpine reactivity
+
+  return {
+    currentTab:'landing', isLoggedIn:false, currentUser:null,
+    loginForm:{username:'', password:''}, loginError:false,
+    adminSection:'overview', recordFilter:'all', searchQuery:'',
+    submissions:[], activityLog:[], users:[],
+    settings:{ arbaeenJalali:'', pilgrimsMoved:0, contactEmail:'', bank:{holderName:'',bankName:'',cardNumber:'',shabaNumber:'',description:''} },
+    contactPhoneRaw:'09928106178', contactPhoneIntl:'+989928106178', eitaaLink:'https://eitaa.com/movakeb',
+    bankSaveMsg:'',
+    stats:{ mokeb:0, vehicle:0, khadem:0 },
+    activeCard:{},
+    countdown:{days:0,hours:0,minutes:0,seconds:0},
+    pwForm:{current:'',next:'',confirm:''}, pwMessage:'', pwSuccess:false,
+    newUser:{username:'',displayName:'',password:'',role:'مسئول ثبت موکب'}, userMsg:'',
+    dp:{open:false, field:'', jy:1403, jm:1},
+
+    jalaliMonthNames:['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'],
+    mokebServiceList:['صبحانه','ناهار','شام','میان‌وعده','چای و شربت','آب آشامیدنی','اسکان','سرویس بهداشتی','حمام','خدمات پزشکی','دارو','امداد و نجات','شارژ موبایل','اینترنت','پارکینگ','تعمیر خودرو','تعمیر موتور','ویلچر','گمشدگان','خدمات فرهنگی','پاسخگویی شرعی','کودک','سایر خدمات'],
+    vehicleDocList:['کارت خودرو','گواهینامه','بیمه شخص ثالث','بیمه بدنه (اختیاری)','معاینه فنی','کارت هوشمند راننده','کارت هوشمند خودرو'],
+    cooperationList:['انتقال زائر','حمل بار','حمل تجهیزات','حمل مواد غذایی','حمل آب','امدادی','پشتیبانی'],
+    khademSkillList:['پزشکی','آشپزی','رانندگی','فرهنگی','انتظامات','فنی و مهندسی','مخابرات و اینترنت','آموزش','امداد و نجات','خدمات کودک','سایر'],
+
+    mokeb:{}, vehicle:{}, khadem:{},
+
+    toFa(n){ return String(n).replace(/[0-9]/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]); },
+    pad2, 
+
+    async initSystem(){
+      const savedSub = localStorage.getItem('arbaein_gh_submissions');
+      this.submissions = savedSub ? JSON.parse(savedSub) : [];
+      this.calculateStats();
+
+      const savedLog = localStorage.getItem('arbaein_gh_log');
+      this.activityLog = savedLog ? JSON.parse(savedLog) : [];
+
+      const savedUsers = localStorage.getItem('arbaein_gh_users');
+      if(savedUsers){ this.users = JSON.parse(savedUsers); }
+      else {
+        const hash = await this.sha256('admin123');
+        this.users = [{username:'admin', passwordHash:hash, displayName:'مدیر کل ستاد', role:'مدیر کل'}];
+        localStorage.setItem('arbaein_gh_users', JSON.stringify(this.users));
+      }
+
+      let savedSettingsRaw = null;
+      try{
+        if(window.storage){
+          const res = await window.storage.get('arbaein_gh_settings', true);
+          if(res && res.value) savedSettingsRaw = res.value;
+        }
+      }catch(e){ /* key not found yet or storage unavailable — fall back below */ }
+      if(!savedSettingsRaw){ savedSettingsRaw = localStorage.getItem('arbaein_gh_settings'); }
+
+      const defaultBank = {holderName:'',bankName:'',cardNumber:'',shabaNumber:'',description:''};
+      if(savedSettingsRaw){
+        const parsed = JSON.parse(savedSettingsRaw);
+        this.settings = Object.assign({ arbaeenJalali:'', pilgrimsMoved:0, contactEmail:'', bank:Object.assign({}, defaultBank) }, parsed);
+        if(!this.settings.bank) this.settings.bank = Object.assign({}, defaultBank);
+      } else {
+        this.settings.arbaeenJalali = this.defaultArbaeenJalali();
+        this.settings.pilgrimsMoved = 0;
+        this.settings.contactEmail = '';
+        this.settings.bank = Object.assign({}, defaultBank);
+      }
+      await this.persistSettings();
+
+      this.resetForms();
+      this.tickCountdown();
+      setInterval(()=>this.tickCountdown(), 1000);
+    },
+
+    defaultArbaeenJalali(){
+      const now = new Date();
+      const jd = gregorianToJD(now.getFullYear(), now.getMonth()+1, now.getDate());
+      let [iy] = jdToIslamic(jd);
+      let candidateJD = islamicToJD(iy, 2, 20);
+      if(candidateJD < jd) candidateJD = islamicToJD(iy+1, 2, 20);
+      const g = jdToGregorian(candidateJD);
+      const j = g2j(g[0], g[1], g[2]);
+      return j[0] + '/' + pad2(j[1]) + '/' + pad2(j[2]);
+    },
+
+    todayJalali(){ const n=new Date(); const j=g2j(n.getFullYear(), n.getMonth()+1, n.getDate()); return {jy:j[0], jm:j[1], jd:j[2]}; },
+
+    formatJalaliDisplay(str){
+      if(!str) return '';
+      const [jy,jm,jd] = str.split('/').map(Number);
+      return this.toFa(jd) + ' ' + this.jalaliMonthNames[jm-1] + ' ' + this.toFa(jy);
+    },
+
+    tickCountdown(){
+      if(!this.settings.arbaeenJalali) return;
+      const [jy,jm,jd] = this.settings.arbaeenJalali.split('/').map(Number);
+      const target = jalaliToDate(jy,jm,jd);
+      const diff = target - new Date();
+      if(diff <= 0){ this.countdown = {days:0,hours:0,minutes:0,seconds:0}; return; }
+      this.countdown.days = Math.floor(diff/86400000);
+      this.countdown.hours = Math.floor((diff%86400000)/3600000);
+      this.countdown.minutes = Math.floor((diff%3600000)/60000);
+      this.countdown.seconds = Math.floor((diff%60000)/1000);
+    },
+
+    /* ---- date picker ---- */
+    openDP(field){
+      this.dp.field = field;
+      const map = { mokebStart:this.mokeb.startDate, mokebEnd:this.mokeb.endDate, khademFrom:this.khadem.fromDate, khademTo:this.khadem.toDate, arbaeenTarget:this.settings.arbaeenJalali };
+      const str = map[field];
+      if(str){ const [jy,jm] = str.split('/').map(Number); this.dp.jy=jy; this.dp.jm=jm; }
+      else { const t=this.todayJalali(); this.dp.jy=t.jy; this.dp.jm=t.jm; }
+      this.dp.open = true;
+    },
+    dpPrevMonth(){ this.dp.jm--; if(this.dp.jm<1){ this.dp.jm=12; this.dp.jy--; } },
+    dpNextMonth(){ this.dp.jm++; if(this.dp.jm>12){ this.dp.jm=1; this.dp.jy++; } },
+    dpDaysArray(){
+      const len = jalaliMonthLength(this.dp.jy, this.dp.jm);
+      const firstDate = jalaliToDate(this.dp.jy, this.dp.jm, 1);
+      const offset = (firstDate.getDay()+1)%7;
+      const arr = [];
+      for(let i=0;i<offset;i++) arr.push(null);
+      for(let d=1; d<=len; d++) arr.push(d);
+      return arr;
+    },
+    dpSelectDay(d){
+      const val = this.dp.jy + '/' + pad2(this.dp.jm) + '/' + pad2(d);
+      if(this.dp.field==='mokebStart') this.mokeb.startDate = val;
+      if(this.dp.field==='mokebEnd') this.mokeb.endDate = val;
+      if(this.dp.field==='khademFrom') this.khadem.fromDate = val;
+      if(this.dp.field==='khademTo') this.khadem.toDate = val;
+      if(this.dp.field==='arbaeenTarget') this.settings.arbaeenJalali = val;
+      this.dp.open = false;
+    },
+    dpSelectToday(){
+      const t = this.todayJalali();
+      this.dp.jy = t.jy; this.dp.jm = t.jm;
+      this.dpSelectDay(t.jd);
+    },
+
+    /* ---- maps ---- */
+    initMokebMap(){
+      if(!window.L) return;
+      if(!maps.mokeb){
+        maps.mokeb = L.map('mokebMapContainer').setView([34.15,45.95],12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(maps.mokeb);
+        maps.mokeb.on('click', (e)=>{
+          this.mokeb.lat = e.latlng.lat.toFixed(6); this.mokeb.lng = e.latlng.lng.toFixed(6);
+          if(maps.mokebMarker) maps.mokeb.removeLayer(maps.mokebMarker);
+          maps.mokebMarker = L.marker(e.latlng).addTo(maps.mokeb);
+        });
+      }
+      setTimeout(()=>maps.mokeb.invalidateSize(), 150);
+    },
+    initVehicleMap(){
+      if(!window.L) return;
+      if(!maps.vehicle){
+        maps.vehicle = L.map('vehicleMapContainer').setView([34.15,45.95],11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(maps.vehicle);
+        maps.vehicle.on('click', (e)=>{
+          this.vehicle.lat = e.latlng.lat.toFixed(6); this.vehicle.lng = e.latlng.lng.toFixed(6);
+          if(maps.vehicleMarker) maps.vehicle.removeLayer(maps.vehicleMarker);
+          maps.vehicleMarker = L.marker(e.latlng).addTo(maps.vehicle);
+        });
+      }
+      setTimeout(()=>maps.vehicle.invalidateSize(), 150);
+    },
+    initAdminMap(){
+      if(!window.L) return;
+      if(!maps.admin){
+        maps.admin = L.map('adminMapContainer').setView([34.15,45.95],11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'&copy; OpenStreetMap'}).addTo(maps.admin);
+        maps.adminLayer = L.layerGroup().addTo(maps.admin);
+      }
+      maps.adminLayer.clearLayers();
+      this.submissions.filter(s=>s.lat && s.lng).forEach(s=>{
+        L.marker([parseFloat(s.lat), parseFloat(s.lng)]).addTo(maps.adminLayer).bindPopup('<b>'+s.name+'</b><br>'+s.typeDisplay);
+      });
+      setTimeout(()=>maps.admin.invalidateSize(), 150);
+    },
+
+    resetForms(){
+      this.mokeb = { responsibleName:'',nationalId:'',mobile:'',landline:'',province:'',county:'',fullAddress:'',name:'',code:'',location:'',lat:'',lng:'',dailyCapacity:'',startDate:'',endDate:'',hours:'',staffCount:'',services:[],files:{} };
+      this.vehicle = { ownerName:'',ownerNationalId:'',ownerMobile:'',ownerAddress:'',type:'',brand:'',model:'',year:'',color:'',plate:'',vin:'',engineNumber:'',chassisNumber:'',capacity:'',lat:'',lng:'',docsPresent:[],cooperationTypes:[],activityRange:'داخل شهرستان',files:{} };
+      this.khadem = { name:'',nationalId:'',mobile:'',city:'',skills:[],fromDate:'',toDate:'',serviceLocation:'',files:{} };
+    },
+    openForm(type){ this.currentTab='form_'+type; },
+    captureFile(evt, formName, field){ const f=evt.target.files[0]; this[formName].files[field] = f ? f.name : ''; },
+
+    async sha256(text){
+      const enc = new TextEncoder().encode(text);
+      const buf = await crypto.subtle.digest('SHA-256', enc);
+      return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+    },
+
+    async login(){
+      const hash = await this.sha256(this.loginForm.password);
+      const u = this.users.find(x=>x.username===this.loginForm.username && x.passwordHash===hash);
+      if(u){
+        this.isLoggedIn = true; this.currentUser = u; this.loginError = false;
+        this.recordFilter = u.role==='مسئول ثبت موکب' ? 'mokeb' : u.role==='مسئول ترابری' ? 'vehicle' : u.role==='مسئول خادمان' ? 'khadem' : 'all';
+        this.adminSection = 'overview';
+        this.logAction(u.displayName, 'ورود به سامانه', '-');
+        this.currentTab = 'admin_dashboard';
+        this.loginForm.password = '';
+      } else { this.loginError = true; }
+    },
+    logout(){
+      if(this.currentUser) this.logAction(this.currentUser.displayName, 'خروج از سامانه', '-');
+      this.isLoggedIn = false; this.currentUser = null; this.currentTab = 'landing';
+    },
+
+    canView(type){
+      if(!this.currentUser) return false;
+      const r = this.currentUser.role;
+      if(r==='مدیر کل' || r==='فقط مشاهده گزارش‌ها') return true;
+      if(r==='مسئول ثبت موکب') return type==='mokeb';
+      if(r==='مسئول ترابری') return type==='vehicle';
+      if(r==='مسئول خادمان') return type==='khadem';
+      return false;
+    },
+    canManage(type){
+      if(!this.currentUser) return false;
+      if(this.currentUser.role==='فقط مشاهده گزارش‌ها') return false;
+      return this.canView(type);
+    },
+
+    persistSubmissions(){ localStorage.setItem('arbaein_gh_submissions', JSON.stringify(this.submissions)); },
+    persistLog(){ localStorage.setItem('arbaein_gh_log', JSON.stringify(this.activityLog)); },
+
+    logAction(user, action, detail){
+      const now = new Date();
+      const j = g2j(now.getFullYear(), now.getMonth()+1, now.getDate());
+      const time = this.toFa(j[0])+'/'+this.toFa(pad2(j[1]))+'/'+this.toFa(pad2(j[2]))+' '+this.toFa(pad2(now.getHours()))+':'+this.toFa(pad2(now.getMinutes()));
+      this.activityLog.push({time, user, action, detail});
+      this.persistLog();
+    },
+
+    addRecord(record){
+      const now = new Date();
+      const j = g2j(now.getFullYear(), now.getMonth()+1, now.getDate());
+      record.id = Date.now()+'-'+Math.floor(Math.random()*1000);
+      record.createdAtRaw = now.getTime();
+      record.createdAtDisplay = this.toFa(j[0])+'/'+this.toFa(pad2(j[1]))+'/'+this.toFa(pad2(j[2]));
+      this.submissions.push(record);
+      this.persistSubmissions();
+      this.calculateStats();
+      this.logAction(this.isLoggedIn ? this.currentUser.displayName : 'کاربر عمومی (فرم ثبت‌نام)', 'ثبت جدید', record.typeDisplay+': '+record.name);
+      this.notifyBackend(record);
+    },
+
+    TELEGRAM_TOKEN: '8967797195:AAE-_hAgzhgjpDe4vYCwvozT1PAo3Am9m_M',
+    TELEGRAM_CHAT_ID: '8364756604',
+
+    async notifyBackend(record){
+      const text =
+        '📥 ثبت‌نام جدید — سامانه نذر خدمت اربعین\n' +
+        'نوع: ' + (record.typeDisplay||'-') + '\n' +
+        'نام: ' + (record.name||'-') + '\n' +
+        'کد ملی: ' + (record.nationalId||'-') + '\n' +
+        'تماس: ' + (record.phone||'-') + '\n' +
+        'جزئیات: ' + (record.details||'-') + '\n' +
+        'تاریخ: ' + (record.createdAtDisplay||'-');
+      try{
+        await fetch('https://api.telegram.org/bot'+this.TELEGRAM_TOKEN+'/sendMessage', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ chat_id: this.TELEGRAM_CHAT_ID, text: text })
+        });
+      }catch(err){
+        console.error('ارسال پیام تلگرام ناموفق بود:', err);
+      }
+    },
+
+    submitMokeb(){
+      const m = this.mokeb;
+      const details = 'محل: '+m.location+' | ظرفیت روزانه: '+(m.dailyCapacity||'-')+' | خدمات: '+(m.services.join('، ')||'-');
+      this.addRecord({ name:m.responsibleName, nationalId:m.nationalId, phone:m.mobile, type:'mokeb', typeDisplay:'🕌 موکب: '+m.name, details, lat:m.lat, lng:m.lng, raw:m });
+      alert('✅ موکب با موفقیت ثبت شد.');
+      this.resetForms(); this.currentTab='landing';
+    },
+    submitVehicle(){
+      const v = this.vehicle;
+      const details = 'نوع: '+(v.type||'-')+' | پلاک: '+v.plate+' | ظرفیت: '+(v.capacity||'-')+' | همکاری: '+(v.cooperationTypes.join('، ')||'-')+' | محدوده: '+v.activityRange;
+      this.addRecord({ name:v.ownerName, nationalId:v.ownerNationalId, phone:v.ownerMobile, type:'vehicle', typeDisplay:'🚐 '+(v.type||'خودرو'), details, lat:v.lat, lng:v.lng, raw:v });
+      alert('✅ خودرو با موفقیت ثبت شد.');
+      this.resetForms(); this.currentTab='landing';
+    },
+    submitKhadem(){
+      const k = this.khadem;
+      const details = 'مهارت: '+(k.skills.join('، ')||'-')+' | محل خدمت: '+(k.serviceLocation||'-')+' | بازه: '+(this.formatJalaliDisplay(k.fromDate)||'-')+' تا '+(this.formatJalaliDisplay(k.toDate)||'-');
+      this.addRecord({ name:k.name, nationalId:k.nationalId, phone:k.mobile, type:'khadem', typeDisplay:'🤝 خادم افتخاری', details, raw:k });
+      alert('✅ خادم با موفقیت ثبت شد.');
+      this.resetForms(); this.currentTab='landing';
+    },
+
+    deleteItem(id){
+      const item = this.submissions.find(s=>s.id===id);
+      if(confirm('آیا از حذف این پرونده مطمئن هستید؟')){
+        this.submissions = this.submissions.filter(s=>s.id!==id);
+        this.persistSubmissions(); this.calculateStats();
+        this.logAction(this.currentUser.displayName, 'حذف رکورد', item ? (item.typeDisplay+': '+item.name) : id);
+      }
+    },
+
+    calculateStats(){
+      this.stats = {mokeb:0,vehicle:0,khadem:0};
+      this.submissions.forEach(item=>{ if(item.type in this.stats) this.stats[item.type]++; });
+    },
+    latestSubmissions(){ return [...this.submissions].sort((a,b)=>b.createdAtRaw-a.createdAtRaw).slice(0,5); },
+
+    totalAccommodationCapacity(){
+      return this.submissions.filter(s=>s.type==='mokeb').reduce((sum,s)=>sum+(parseInt(s.raw && s.raw.dailyCapacity)||0),0);
+    },
+    totalTransportCapacity(){
+      const peopleTypes = ['سواری','مینی‌بوس','اتوبوس'];
+      return this.submissions.filter(s=>s.type==='vehicle' && s.raw && peopleTypes.includes(s.raw.type)).reduce((sum,s)=>sum+(parseInt(s.raw.capacity)||0),0);
+    },
+
+    filteredSubmissions(){
+      let list = this.recordFilter==='all' ? this.submissions : this.submissions.filter(s=>s.type===this.recordFilter);
+      list = list.filter(s=>this.canView(s.type));
+      if(this.searchQuery.trim()){
+        const q = this.searchQuery.trim().toLowerCase();
+        list = list.filter(s=>
+          (s.name||'').toLowerCase().includes(q) ||
+          (s.nationalId||'').toLowerCase().includes(q) ||
+          (s.phone||'').toLowerCase().includes(q) ||
+          (s.raw && s.raw.plate && s.raw.plate.toLowerCase().includes(q)) ||
+          (s.raw && s.raw.name && s.raw.name.toLowerCase().includes(q))
+        );
+      }
+      return [...list].sort((a,b)=>b.createdAtRaw-a.createdAtRaw);
+    },
+
+    printCard(item){ this.activeCard=item; this.currentTab='print_card'; setTimeout(()=>window.print(),150); },
+    cardCode(item){ return item.nationalId ? ('GH-'+String(item.nationalId).substring(0,4)) : ''; },
+
+    async changePassword(){
+      this.pwMessage=''; this.pwSuccess=false;
+      const curHash = await this.sha256(this.pwForm.current);
+      if(curHash !== this.currentUser.passwordHash){ this.pwMessage='رمز فعلی نادرست است.'; return; }
+      if(this.pwForm.next.length < 4){ this.pwMessage='رمز جدید باید حداقل ۴ کاراکتر باشد.'; return; }
+      if(this.pwForm.next !== this.pwForm.confirm){ this.pwMessage='تکرار رمز جدید مطابقت ندارد.'; return; }
+      const newHash = await this.sha256(this.pwForm.next);
+      const u = this.users.find(x=>x.username===this.currentUser.username);
+      u.passwordHash = newHash;
+      this.currentUser.passwordHash = newHash;
+      localStorage.setItem('arbaein_gh_users', JSON.stringify(this.users));
+      this.logAction(this.currentUser.displayName, 'تغییر رمز عبور', '-');
+      this.pwMessage='رمز عبور با موفقیت تغییر کرد.'; this.pwSuccess=true;
+      this.pwForm={current:'',next:'',confirm:''};
+    },
+
+    async persistSettings(){
+      const raw = JSON.stringify(this.settings);
+      localStorage.setItem('arbaein_gh_settings', raw);
+      try{
+        if(window.storage){
+          const result = await window.storage.set('arbaein_gh_settings', raw, true);
+          if(!result) console.error('Storage operation failed for settings');
+        }
+      }catch(e){ console.error('Storage error:', e); }
+    },
+    async saveSettings(){
+      await this.persistSettings();
+      if(this.currentUser) this.logAction(this.currentUser.displayName, 'ذخیره تنظیمات', 'settings updated');
+      this.tickCountdown();
+      this.bankSaveMsg = '✅ اطلاعات با موفقیت ذخیره شد و برای همه کاربران قابل مشاهده است.';
+      setTimeout(()=>{ this.bankSaveMsg=''; }, 3500);
+    },
+
+    async addUser(){
+      this.userMsg='';
+      if(!this.newUser.username || !this.newUser.password || !this.newUser.displayName){ this.userMsg='همه فیلدها الزامی است.'; return; }
+      if(this.users.find(u=>u.username===this.newUser.username)){ this.userMsg='این نام کاربری قبلاً استفاده شده است.'; return; }
+      const hash = await this.sha256(this.newUser.password);
+      this.users.push({username:this.newUser.username, passwordHash:hash, displayName:this.newUser.displayName, role:this.newUser.role});
+      localStorage.setItem('arbaein_gh_users', JSON.stringify(this.users));
+      this.logAction(this.currentUser.displayName, 'ایجاد کاربر جدید', this.newUser.username+' ('+this.newUser.role+')');
+      this.newUser = {username:'',displayName:'',password:'',role:'مسئول ثبت موکب'};
+    },
+    removeUser(username){
+      if(username===this.currentUser.username) return;
+      if(confirm('آیا از حذف این کاربر مطمئن هستید؟')){
+        this.users = this.users.filter(u=>u.username!==username);
+        localStorage.setItem('arbaein_gh_users', JSON.stringify(this.users));
+        this.logAction(this.currentUser.displayName, 'حذف کاربر', username);
+      }
+    },
+
+    downloadExcel(){
+      const rows = this.filteredSubmissions().map(r=>({
+        'نام':r.name, 'کد ملی':r.nationalId, 'شماره تماس':r.phone, 'نوع':r.typeDisplay, 'جزئیات':r.details, 'تاریخ ثبت':r.createdAtDisplay
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{wch:20},{wch:14},{wch:14},{wch:20},{wch:50},{wch:14}];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'گزارش');
+      XLSX.writeFile(wb, 'گزارش_نذر_خدمت_گیلانغرب.xlsx');
+    },
+    downloadPDF(){
+      const rows = this.filteredSubmissions();
+      let html = '<html dir="rtl" lang="fa"><head><meta charset="utf-8"><title>گزارش نذر خدمت</title>' +
+        '<style>body{font-family:Tahoma,Arial,sans-serif;padding:24px}h2{margin-bottom:4px}table{width:100%;border-collapse:collapse;margin-top:16px}' +
+        'th,td{border:1px solid #999;padding:8px;text-align:right;font-size:12px}th{background:#eee}</style></head><body>' +
+        '<h2>گزارش نذر خدمت — ستاد مردمی اربعین گیلانغرب</h2><p>تعداد رکورد: '+rows.length+'</p>' +
+        '<table><thead><tr><th>نام</th><th>کد ملی</th><th>تماس</th><th>نوع</th><th>جزئیات</th><th>تاریخ ثبت</th></tr></thead><tbody>';
+      rows.forEach(r=>{ html += '<tr><td>'+r.name+'</td><td>'+r.nationalId+'</td><td>'+r.phone+'</td><td>'+r.typeDisplay+'</td><td>'+r.details+'</td><td>'+r.createdAtDisplay+'</td></tr>'; });
+      html += '</tbody></table></body></html>';
+      const w = window.open('', '_blank');
+      w.document.write(html);
+      w.document.close();
+      setTimeout(()=>w.print(), 300);
+    }
+  }
+}
+</script>
+</body>
+</html>
